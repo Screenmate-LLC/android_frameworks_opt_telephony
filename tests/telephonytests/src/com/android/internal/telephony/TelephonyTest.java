@@ -20,15 +20,9 @@ import static com.android.internal.telephony.TelephonyStatsLog.CELLULAR_SERVICE_
 
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
-<<<<<<< HEAD
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Matchers.anyBoolean;
 import static org.mockito.Matchers.nullable;
-=======
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.nullable;
->>>>>>> 69a7f900c6 (Removed the flag hsum_broadcast)
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyInt;
 import static org.mockito.Mockito.doAnswer;
