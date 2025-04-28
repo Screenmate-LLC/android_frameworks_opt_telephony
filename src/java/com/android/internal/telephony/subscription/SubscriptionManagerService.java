@@ -4329,12 +4329,8 @@ public class SubscriptionManagerService extends ISub.Stub {
             // Too many packages running with phone uid. Just return one here.
             return "com.android.phone";
         }
-        if (mFeatureFlags.hsumPackageManager()) {
-            return Arrays.toString(mContext.createContextAsUser(Binder.getCallingUserHandle(), 0)
-                    .getPackageManager().getPackagesForUid(Binder.getCallingUid()));
-        }
-        return Arrays.toString(mContext.getPackageManager().getPackagesForUid(
-                Binder.getCallingUid()));
+        return Arrays.toString(mContext.createContextAsUser(Binder.getCallingUserHandle(), 0)
+                .getPackageManager().getPackagesForUid(Binder.getCallingUid()));
     }
 
     /**
@@ -4432,15 +4428,10 @@ public class SubscriptionManagerService extends ISub.Stub {
      */
     @Nullable
     private String getCurrentPackageName() {
-        if (mFeatureFlags.hsumPackageManager()) {
-            PackageManager pm = mContext.createContextAsUser(Binder.getCallingUserHandle(), 0)
-                    .getPackageManager();
-            if (pm == null) return null;
-            String[] callingPackageNames = pm.getPackagesForUid(Binder.getCallingUid());
-            return (callingPackageNames == null) ? null : callingPackageNames[0];
-        }
-        if (mPackageManager == null) return null;
-        String[] callingPackageNames = mPackageManager.getPackagesForUid(Binder.getCallingUid());
+        PackageManager pm = mContext.createContextAsUser(Binder.getCallingUserHandle(), 0)
+                .getPackageManager();
+        if (pm == null) return null;
+        String[] callingPackageNames = pm.getPackagesForUid(Binder.getCallingUid());
         return (callingPackageNames == null) ? null : callingPackageNames[0];
     }
 
@@ -4540,7 +4531,7 @@ public class SubscriptionManagerService extends ISub.Stub {
     }
 
     private boolean canManageSubscription(SubscriptionInfo subInfo, String packageName) {
-        if (Flags.hsumPackageManager() && UserManager.isHeadlessSystemUserMode()) {
+        if (UserManager.isHeadlessSystemUserMode()) {
             return mSubscriptionManager.canManageSubscriptionAsUser(subInfo, packageName,
                     UserHandle.of(ActivityManager.getCurrentUser()));
         } else {
