@@ -134,8 +134,6 @@ public class ImsResolverTest extends ImsTestBase {
         mMockQueryManagerFactory = mock(ImsResolver.ImsDynamicQueryManagerFactory.class);
         mMockQueryManager = mock(ImsServiceFeatureQueryManager.class);
         mMockRepo = mock(ImsFeatureBinderRepository.class);
-        mFeatureFlags = mock(FeatureFlags.class);
-        when(mFeatureFlags.imsResolverUserAware()).thenReturn(true);
     }
 
     @After
@@ -1536,13 +1534,8 @@ public class ImsResolverTest extends ImsTestBase {
                 convertToHashSet(deviceFeatures, 1);
         deviceFeatureSet.addAll(convertToHashSet(deviceFeatures, 0));
         deviceFeatureSet.removeAll(carrierFeatures);
-        if (mFeatureFlags.imsResolverUserAware()) {
-            verify(deviceController).changeImsServiceFeatures(eq(deviceFeatureSet),
-                    any(SparseIntArray.class));
-        } else {
-            verify(deviceController).bind(eq(mContext.getUser()), eq(deviceFeatureSet),
-                    any(SparseIntArray.class));
-        }
+        verify(deviceController).changeImsServiceFeatures(eq(deviceFeatureSet),
+                any(SparseIntArray.class));
     }
 
     /**
@@ -2002,9 +1995,6 @@ public class ImsResolverTest extends ImsTestBase {
     @Test
     @SmallTest
     public void testChangeCurrentUserServicesInSystem() throws RemoteException {
-        if (!mFeatureFlags.imsResolverUserAware()) {
-            return;
-        }
         setupResolver(1 /*numSlots*/, TEST_DEVICE_DEFAULT_NAME.getPackageName(),
                 TEST_DEVICE_DEFAULT_NAME.getPackageName());
         List<ResolveInfo> info = new ArrayList<>();
@@ -2057,9 +2047,6 @@ public class ImsResolverTest extends ImsTestBase {
     @Test
     @SmallTest
     public void testChangeCurrentUserCarrierInSecondUser() throws RemoteException {
-        if (!mFeatureFlags.imsResolverUserAware()) {
-            return;
-        }
         setupResolver(1 /*numSlots*/, TEST_DEVICE_DEFAULT_NAME.getPackageName(),
                 TEST_DEVICE_DEFAULT_NAME.getPackageName());
         Set<String> deviceFeatures = new HashSet<>();
@@ -2229,19 +2216,12 @@ public class ImsResolverTest extends ImsTestBase {
         processAllMessages();
         ArgumentCaptor<BroadcastReceiver> receiversCaptor =
                 ArgumentCaptor.forClass(BroadcastReceiver.class);
-        if (!mFeatureFlags.imsResolverUserAware()) {
-            verify(mMockContext, times(3)).registerReceiver(receiversCaptor.capture(), any());
-            mTestPackageBroadcastReceiver = receiversCaptor.getAllValues().get(0);
-            mTestCarrierConfigReceiver = receiversCaptor.getAllValues().get(1);
-            mTestBootCompleteReceiver = receiversCaptor.getAllValues().get(2);
-        } else {
-            verify(mMockContext, times(4)).registerReceiver(receiversCaptor.capture(), any());
-            mTestPackageBroadcastReceiver = receiversCaptor.getAllValues().get(0);
-            mTestUserChangedReceiver = receiversCaptor.getAllValues().get(1);
-            mTestCarrierConfigReceiver = receiversCaptor.getAllValues().get(2);
-            mTestBootCompleteReceiver = receiversCaptor.getAllValues().get(3);
+        verify(mMockContext, times(4)).registerReceiver(receiversCaptor.capture(), any());
+        mTestPackageBroadcastReceiver = receiversCaptor.getAllValues().get(0);
+        mTestUserChangedReceiver = receiversCaptor.getAllValues().get(1);
+        mTestCarrierConfigReceiver = receiversCaptor.getAllValues().get(2);
+        mTestBootCompleteReceiver = receiversCaptor.getAllValues().get(3);
 
-        }
         ArgumentCaptor<ImsServiceFeatureQueryManager.Listener> queryManagerCaptor =
                 ArgumentCaptor.forClass(ImsServiceFeatureQueryManager.Listener.class);
         verify(mMockQueryManagerFactory).create(any(Context.class), queryManagerCaptor.capture());
@@ -2261,18 +2241,12 @@ public class ImsResolverTest extends ImsTestBase {
         processAllMessages();
         ArgumentCaptor<BroadcastReceiver> receiversCaptor =
                 ArgumentCaptor.forClass(BroadcastReceiver.class);
-        if (!mFeatureFlags.imsResolverUserAware()) {
-            verify(mMockContext, times(3)).registerReceiver(receiversCaptor.capture(), any());
-            mTestPackageBroadcastReceiver = receiversCaptor.getAllValues().get(0);
-            mTestCarrierConfigReceiver = receiversCaptor.getAllValues().get(1);
-            mTestBootCompleteReceiver = receiversCaptor.getAllValues().get(2);
-        } else {
-            verify(mMockContext, times(4)).registerReceiver(receiversCaptor.capture(), any());
-            mTestPackageBroadcastReceiver = receiversCaptor.getAllValues().get(0);
-            mTestUserChangedReceiver = receiversCaptor.getAllValues().get(1);
-            mTestCarrierConfigReceiver = receiversCaptor.getAllValues().get(2);
-            mTestBootCompleteReceiver = receiversCaptor.getAllValues().get(3);
-        }
+        verify(mMockContext, times(4)).registerReceiver(receiversCaptor.capture(), any());
+        mTestPackageBroadcastReceiver = receiversCaptor.getAllValues().get(0);
+        mTestUserChangedReceiver = receiversCaptor.getAllValues().get(1);
+        mTestCarrierConfigReceiver = receiversCaptor.getAllValues().get(2);
+        mTestBootCompleteReceiver = receiversCaptor.getAllValues().get(3);
+
         ArgumentCaptor<ImsServiceFeatureQueryManager.Listener> queryManagerCaptor =
                 ArgumentCaptor.forClass(ImsServiceFeatureQueryManager.Listener.class);
         verify(mMockQueryManagerFactory).create(any(Context.class), queryManagerCaptor.capture());

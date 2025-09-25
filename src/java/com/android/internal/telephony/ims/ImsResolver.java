@@ -598,13 +598,8 @@ public class ImsResolver implements ImsServiceController.ImsServiceControllerCal
                 public void onPermanentError(ComponentName name, UserHandle user) {
                     Log.w(TAG, "onPermanentError: component=" + name);
                     mEventLog.log("onPermanentError - error for " + name);
-                    if (!mFeatureFlags.imsResolverUserAware()) {
-                        mHandler.obtainMessage(HANDLER_REMOVE_PACKAGE,
-                                name.getPackageName()).sendToTarget();
-                    } else {
-                        mHandler.obtainMessage(HANDLER_REMOVE_PACKAGE_PERM_ERROR,
-                                new Pair<>(name.getPackageName(), user)).sendToTarget();
-                    }
+                    mHandler.obtainMessage(HANDLER_REMOVE_PACKAGE_PERM_ERROR,
+                            new Pair<>(name.getPackageName(), user)).sendToTarget();
                 }
             };
 
@@ -703,10 +698,8 @@ public class ImsResolver implements ImsServiceController.ImsServiceControllerCal
         appChangedFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
         appChangedFilter.addDataScheme("package");
         mReceiverContext.registerReceiver(mAppChangedReceiver, appChangedFilter);
-        if (mFeatureFlags.imsResolverUserAware()) {
-            mReceiverContext.registerReceiver(mUserReceiver, new IntentFilter(
-                    Intent.ACTION_USER_SWITCHED));
-        }
+        mReceiverContext.registerReceiver(mUserReceiver, new IntentFilter(
+                Intent.ACTION_USER_SWITCHED));
         mReceiverContext.registerReceiver(mConfigChangedReceiver, new IntentFilter(
                 CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED));
 
@@ -786,8 +779,7 @@ public class ImsResolver implements ImsServiceController.ImsServiceControllerCal
         // we want to make sure that we are either pending to bind to a carrier configured service
         // or bind to the device config if we potentially missed the carrier config changed
         // indication.
-        if (hasConfigChanged || (mFeatureFlags.imsResolverUserAware()
-                && mCarrierConfigReceived && !pendingDynamicQuery)) {
+        if (hasConfigChanged || (mCarrierConfigReceived && !pendingDynamicQuery)) {
             calculateFeatureConfigurationChange();
         }
     }
@@ -1195,10 +1187,8 @@ public class ImsResolver implements ImsServiceController.ImsServiceControllerCal
             // features. Will only be one (if it exists), since it is a set.
             ImsServiceInfo match = getInfoByComponentName(mInstalledServicesCache, info.name);
             if (match != null) {
-                if (mFeatureFlags.imsResolverUserAware()) {
-                    match.users.clear();
-                    match.users.addAll(info.users);
-                }
+                match.users.clear();
+                match.users.addAll(info.users);
                 // for dynamic query the new "info" will have no supported features yet. Don't wipe
                 // out the cache for the existing features or update yet. Instead start a query
                 // for features dynamically.
@@ -1234,25 +1224,7 @@ public class ImsResolver implements ImsServiceController.ImsServiceControllerCal
 
     // Remove the ImsService from the cache due to the ImsService package being removed.
     // Called from the handler ONLY
-    private boolean maybeRemovedImsServiceOld(String packageName) {
-        ImsServiceInfo match = getInfoByPackageName(mInstalledServicesCache, packageName);
-        if (match != null) {
-            mInstalledServicesCache.remove(match.name);
-            mEventLog.log("maybeRemovedImsService - removing ImsService: " + match);
-            Log.i(TAG, "Removing ImsService: " + match.name);
-            unbindImsService(match);
-            calculateFeatureConfigurationChange();
-            return true;
-        }
-        return false;
-    }
-
-    // Remove the ImsService from the cache due to the ImsService package being removed.
-    // Called from the handler ONLY
     private boolean maybeRemovedImsService(String packageName) {
-        if (!mFeatureFlags.imsResolverUserAware()) {
-            return maybeRemovedImsServiceOld(packageName);
-        }
         ImsServiceInfo match = getInfoByPackageName(mInstalledServicesCache, packageName);
         if (match != null) {
             List<ImsServiceInfo> imsServices = searchForImsServices(packageName,
@@ -1319,14 +1291,11 @@ public class ImsResolver implements ImsServiceController.ImsServiceControllerCal
 
     private List<Integer> getSlotsForActiveCarrierService(ImsServiceInfo info) {
         if (info == null) return Collections.emptyList();
-        if (mFeatureFlags.imsResolverUserAware()) {
-            Set<UserHandle> activeUsers = getActiveUsers();
-            activeUsers.retainAll(info.users);
-            if (activeUsers.isEmpty()) {
-                Log.d(TAG, "getSlotsForActiveCarrierService: ImsService " + info.name + "is not "
-                        + "configured to run for users " + activeUsers + ", skipping...");
-                return Collections.emptyList();
-            }
+        UserHandle activeUser = getUserForBind(info);
+        if (activeUser == null) {
+            Log.d(TAG, "getSlotsForActiveCarrierService: ImsService " + info.name + "is not "
+                    + "configured to run for any users, skipping...");
+            return Collections.emptyList();
         }
         List<Integer> slots = new ArrayList<>(mNumSlots);
         for (int i = 0; i < mNumSlots; i++) {
@@ -1366,8 +1335,7 @@ public class ImsResolver implements ImsServiceController.ImsServiceControllerCal
             SparseIntArray slotIdToSubIdMap = mSlotIdToSubIdMap.clone();
             if (controller != null) {
                 try {
-                    if (!mFeatureFlags.imsResolverUserAware()
-                            || Objects.equals(user, controller.getBoundUser())) {
+                    if (Objects.equals(user, controller.getBoundUser())) {
                         Log.i(TAG, "ImsService connection exists for " + info.name
                                 + ", updating features " + features);
                         controller.changeImsServiceFeatures(features, slotIdToSubIdMap);
@@ -1494,13 +1462,8 @@ public class ImsResolver implements ImsServiceController.ImsServiceControllerCal
         }
         Log.w(TAG, "imsServiceBindPermanentError: component=" + name + ", user=" + user);
         mEventLog.log("imsServiceBindPermanentError - for " + name + ", user " + user);
-        if (!mFeatureFlags.imsResolverUserAware()) {
-            mHandler.obtainMessage(HANDLER_REMOVE_PACKAGE,
-                    name.getPackageName()).sendToTarget();
-        } else {
-            mHandler.obtainMessage(HANDLER_REMOVE_PACKAGE_PERM_ERROR,
-                    new Pair<>(name.getPackageName(), user)).sendToTarget();
-        }
+        mHandler.obtainMessage(HANDLER_REMOVE_PACKAGE_PERM_ERROR,
+                new Pair<>(name.getPackageName(), user)).sendToTarget();
     }
 
     /**
@@ -1855,10 +1818,7 @@ public class ImsResolver implements ImsServiceController.ImsServiceControllerCal
 
     // Should ONLY be called from the handler.
     private void calculateFeatureConfigurationChange() {
-        if (!mFeatureFlags.imsResolverUserAware()) {
-            calculateFeatureConfigurationChangeOld();
-            return;
-        }
+
         // There is an implicit assumption here that the ImsServiceController will remove itself
         // from caches BEFORE adding a new one. If this assumption is broken, we will remove a valid
         // ImsServiceController from the cache accidentally. To keep this assumption valid, we will
@@ -1893,9 +1853,6 @@ public class ImsResolver implements ImsServiceController.ImsServiceControllerCal
      * active user.
      */
     private UserHandle getUserForBind(ImsServiceInfo info) {
-        if (!mFeatureFlags.imsResolverUserAware()) {
-            return mContext.getUser();
-        }
         UserHandle currentUser = mActivityManagerProxy.getCurrentUser();
         List<UserHandle> activeUsers = getActiveUsers().stream()
                 .filter(info.users::contains).toList();
@@ -1943,9 +1900,6 @@ public class ImsResolver implements ImsServiceController.ImsServiceControllerCal
      */
     public ImsServiceInfo getVisibleImsServiceInfoFromCache(String packageName) {
         ImsServiceInfo match = getImsServiceInfoFromCache(packageName);
-        if (!mFeatureFlags.imsResolverUserAware()) {
-            return match;
-        }
         if (match == null) return null;
         Set<UserHandle> activeUsers = getActiveUsers();
         activeUsers.retainAll(match.users);
@@ -1996,11 +1950,7 @@ public class ImsResolver implements ImsServiceController.ImsServiceControllerCal
         serviceIntent.setPackage(packageName);
 
         Set<UserHandle> profiles;
-        if (mFeatureFlags.imsResolverUserAware()) {
-            profiles = getActiveUsers();
-        } else {
-            profiles = Collections.singleton(mContext.getUser());
-        }
+        profiles = getActiveUsers();
         Log.v(TAG, "searchForImsServices: package=" + packageName + ", users=" + profiles);
 
         PackageManager packageManager = mContext.getPackageManager();
