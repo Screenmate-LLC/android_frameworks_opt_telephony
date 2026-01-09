@@ -431,11 +431,7 @@ public class WapPushOverSms implements ServiceConnection {
         }
 
         if (userHandle == null) {
-            if (mFeatureFlags.smsMmsDeliverBroadcastsRedirectToMainUser()) {
-                userHandle = mUserManager.getMainUser();
-            } else {
-                userHandle = UserHandle.SYSTEM;
-            }
+            userHandle = mUserManager.getMainUser();
         }
         handler.dispatchIntent(intent, getPermissionForType(result.mimeType),
                 getAppOpsStringPermissionForIntent(result.mimeType), options, receiver,

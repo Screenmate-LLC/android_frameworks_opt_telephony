@@ -1178,8 +1178,7 @@ public abstract class InboundSmsHandler extends StateMachine {
     }
 
     private boolean isMainUserUnlocked() {
-        UserHandle mainUser = mFeatureFlags.smsMmsDeliverBroadcastsRedirectToMainUser() ?
-                mUserManager.getMainUser() : null;
+        UserHandle mainUser = mUserManager.getMainUser();
         if (mainUser != null) {
             return mUserManager.isUserUnlocked(mainUser);
         }
@@ -1209,8 +1208,7 @@ public abstract class InboundSmsHandler extends StateMachine {
                 .setChannelId(NotificationChannelController.CHANNEL_ID_SMS);
         NotificationManager mNotificationManager =
             (NotificationManager) mContext.getSystemService(Context.NOTIFICATION_SERVICE);
-        UserHandle mainUser = mFeatureFlags.smsMmsDeliverBroadcastsRedirectToMainUser() ?
-                mUserManager.getMainUser() : null;
+        UserHandle mainUser = mUserManager.getMainUser();
         if (mainUser != null) {
             mNotificationManager.notifyAsUser(
                     NOTIFICATION_TAG, NOTIFICATION_ID_NEW_MESSAGE, mBuilder.build(), mainUser);
@@ -1370,10 +1368,10 @@ public abstract class InboundSmsHandler extends StateMachine {
                 if (mUserManager.isUserRunning(handle)) {
                     runningUserHandles.add(handle);
                 } else {
-                    if (mFeatureFlags.smsMmsDeliverBroadcastsRedirectToMainUser()
-                            && handle.equals(mainUser)) {
-                        logeWithLocalLog("dispatchIntent: MAIN user is not running",
-                                resultReceiver.mInboundSmsTracker.getMessageId());
+                    long messageId = resultReceiver != null
+                            ? resultReceiver.mInboundSmsTracker.getMessageId() : -1;
+                    if (handle.equals(mainUser)) {
+                        logeWithLocalLog("dispatchIntent: MAIN user is not running", messageId);
                     } else if (handle.equals(UserHandle.SYSTEM)) {
                         logeWithLocalLog("dispatchIntent: SYSTEM user is not running",
                                 resultReceiver.mInboundSmsTracker.getMessageId());
@@ -1435,11 +1433,7 @@ public abstract class InboundSmsHandler extends StateMachine {
 
     @SuppressLint("MissingPermission")
     private  boolean isMainUser(int userId) {
-        if (mFeatureFlags.smsMmsDeliverBroadcastsRedirectToMainUser()) {
-            return userId == mUserManager.getMainUser().getIdentifier();
-        } else {
-            return userId == UserHandle.SYSTEM.getIdentifier();
-        }
+        return userId == mUserManager.getMainUser().getIdentifier();
     }
 
     /**
@@ -1537,11 +1531,7 @@ public abstract class InboundSmsHandler extends StateMachine {
         }
 
         if (userHandle == null) {
-            if (mFeatureFlags.smsMmsDeliverBroadcastsRedirectToMainUser()) {
-                userHandle = mUserManager.getMainUser();
-            } else {
-                userHandle = UserHandle.SYSTEM;
-            }
+            userHandle = mUserManager.getMainUser();
         }
         Bundle options = handleSmsWhitelisting(intent.getComponent(), isClass0);
         dispatchIntent(intent, android.Manifest.permission.RECEIVE_SMS,
@@ -1826,15 +1816,9 @@ public abstract class InboundSmsHandler extends StateMachine {
                 String mimeType = intent.getType();
 
                 setWaitingForIntent(intent);
-                if (mFeatureFlags.smsMmsDeliverBroadcastsRedirectToMainUser()) {
-                    dispatchIntent(intent, WapPushOverSms.getPermissionForType(mimeType),
-                            WapPushOverSms.getAppOpsStringPermissionForIntent(mimeType), options,
-                            this, mUserManager.getMainUser(), subId);
-                } else {
-                    dispatchIntent(intent, WapPushOverSms.getPermissionForType(mimeType),
-                            WapPushOverSms.getAppOpsStringPermissionForIntent(mimeType), options,
-                            this, UserHandle.SYSTEM, subId);
-                }
+                dispatchIntent(intent, WapPushOverSms.getPermissionForType(mimeType),
+                        WapPushOverSms.getAppOpsStringPermissionForIntent(mimeType), options,
+                        this, mUserManager.getMainUser(), subId);
             } else {
                 // Now that the intents have been deleted we can clean up the PDU data.
                 if (!Intents.DATA_SMS_RECEIVED_ACTION.equals(action)
