@@ -31,7 +31,6 @@ import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.Activity;
-import android.app.ActivityManager;
 import android.app.AppOpsManager;
 import android.app.BroadcastOptions;
 import android.app.Notification;
@@ -1476,12 +1475,6 @@ public abstract class InboundSmsHandler extends StateMachine {
             // Direct the intent to only the default SMS app. If we can't find a default SMS app
             // then sent it to all broadcast receivers.
             userHandle = TelephonyUtils.getSubscriptionUserHandle(mContext, subId);
-            if (userHandle == null && mUserManager.isHeadlessSystemUserMode()) {
-                // On HSUM/Automotive there is no per-subscription user, but u0 has no UI and the
-                // SMS database is per-user. Resolve the default SMS app of the foreground user so
-                // SMS_DELIVER lands in the messaging app the user actually sees.
-                userHandle = UserHandle.of(ActivityManager.getCurrentUser());
-            }
             ComponentName componentName = SmsApplication.getDefaultSmsApplicationAsUser(mContext,
                     true, userHandle);
             if (componentName != null) {

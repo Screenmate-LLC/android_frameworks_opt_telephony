@@ -24,7 +24,6 @@ import static com.google.android.mms.pdu.PduHeaders.MESSAGE_TYPE_NOTIFICATION_IN
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.Activity;
-import android.app.ActivityManager;
 import android.app.AppOpsManager;
 import android.app.BroadcastOptions;
 import android.compat.annotation.UnsupportedAppUsage;
@@ -402,15 +401,6 @@ public class WapPushOverSms implements ServiceConnection {
         // Direct the intent to only the default MMS app. If we can't find a default MMS app
         // then sent it to all broadcast receivers.
         UserHandle userHandle = TelephonyUtils.getSubscriptionUserHandle(mContext, subId);
-        if (userHandle == null) {
-            UserManager um = mContext.getSystemService(UserManager.class);
-            if (um != null && um.isHeadlessSystemUserMode()) {
-                // On HSUM/Automotive there is no per-subscription user, but u0 has no UI and the
-                // MMS database is per-user. Resolve the default MMS app of the foreground user
-                // so the WAP_PUSH_DELIVER intent reaches the messaging app the user actually sees.
-                userHandle = UserHandle.of(ActivityManager.getCurrentUser());
-            }
-        }
         ComponentName componentName = SmsApplication.getDefaultMmsApplicationAsUser(mContext,
                 true, userHandle);
 
