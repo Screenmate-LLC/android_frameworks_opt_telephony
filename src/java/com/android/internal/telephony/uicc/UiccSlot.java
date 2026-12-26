@@ -24,7 +24,9 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.Resources;
+import android.os.AsyncResult;
 import android.os.Handler;
 import android.os.Message;
 import android.os.PowerManager;
@@ -45,6 +47,7 @@ import com.android.internal.telephony.PhoneFactory;
 import com.android.internal.telephony.uicc.IccCardStatus.CardState;
 import com.android.internal.telephony.uicc.IccSlotStatus.MultipleEnabledProfilesMode;
 import com.android.internal.telephony.uicc.euicc.EuiccCard;
+import com.android.internal.telephony.uicc.euicc.EuiccPort;
 import com.android.internal.telephony.util.ArrayUtils;
 import com.android.internal.telephony.util.TelephonyUtils;
 import com.android.telephony.Rlog;
@@ -89,6 +92,8 @@ public class UiccSlot extends Handler {
     private @VoltageClass int mMinimumVoltageClass;
     private String mEid;
     private AnswerToReset mAtr;
+    // ATR of the removable eUICC which doesn't declare itself in the ATR, see probeIsdR()
+    private String mUndeclaredEuiccAtr;
     private boolean mIsRemovable;
     private MultipleEnabledProfilesMode mSupportedMepMode;
 
@@ -104,6 +109,7 @@ public class UiccSlot extends Handler {
 
     private static final int EVENT_CARD_REMOVED = 13;
     private static final int EVENT_CARD_ADDED = 14;
+    private static final int EVENT_ISD_R_PROBE_DONE = 15;
 
     public UiccSlot(Context c, boolean isActive) {
         if (DBG) log("Creating");
@@ -164,6 +170,7 @@ public class UiccSlot extends Handler {
                     // Uicc does not support MEP, passing false by default.
                     mUiccCard = new UiccCard(mContext, ci, ics, phoneId, mLock,
                             MultipleEnabledProfilesMode.NONE);
+                    probeIsdR(ci, ics.atr);
                 } else {
                     // The EID should be reported with the card status, but in case it's not we want
                     // to catch that here
@@ -420,14 +427,51 @@ public class UiccSlot extends Handler {
         return true;
     }
 
-    private void checkIsEuiccSupported() {
+    private void checkIsEuiccSupported(String atr) {
         if (mAtr == null) {
             mIsEuicc = false;
             return;
         }
-        mIsEuicc = mAtr.isEuiccSupported();
+        mIsEuicc = mAtr.isEuiccSupported() || atr.equals(mUndeclaredEuiccAtr);
         log(" checkIsEuiccSupported : " + mIsEuicc);
     }
+
+    /**
+     * Many removable eUICCs don't set the eUICC bits in the ATR. Look for the ISD-R on the card,
+     * and create the card again as an eUICC if it's there.
+     */
+    private void probeIsdR(CommandsInterface ci, String atr) {
+        if (!mIsRemovable || TextUtils.isEmpty(atr) || !mContext.getPackageManager()
+                .hasSystemFeature(PackageManager.FEATURE_TELEPHONY_EUICC)) {
+            return;
+        }
+        ci.iccOpenLogicalChannel(EuiccPort.ISD_R_AID, 0,
+                obtainMessage(EVENT_ISD_R_PROBE_DONE, new IsdRProbe(ci, mUiccCard, atr)));
+    }
+
+    private void onIsdRProbeDone(AsyncResult ar) {
+        if (ar.exception != null || ar.result == null) {
+            log("onIsdRProbeDone: no ISD-R: " + ar.exception);
+            return;
+        }
+        IsdRProbe probe = (IsdRProbe) ar.userObj;
+        int channel = ((int[]) ar.result)[0];
+        probe.ci.iccCloseLogicalChannel(channel, true /* isEs10 */, null);
+
+        int phoneId;
+        synchronized (mLock) {
+            if (mUiccCard != probe.card) {
+                log("onIsdRProbeDone: the card is already gone");
+                return;
+            }
+            mUndeclaredEuiccAtr = probe.atr;
+            phoneId = getAnyValidPhoneId();
+        }
+        log("onIsdRProbeDone: found an eUICC without the eUICC bits in the ATR");
+        UiccController.getInstance().recreateUiccCard(phoneId);
+    }
+
+    private record IsdRProbe(CommandsInterface ci, UiccCard card, String atr) {}
 
     private void checkMinimumVoltageClass() {
         mMinimumVoltageClass = VOLTAGE_CLASS_UNKNOWN;
@@ -461,7 +505,7 @@ public class UiccSlot extends Handler {
 
     private void parseAtr(String atr) {
         mAtr = AnswerToReset.parseAtr(atr);
-        checkIsEuiccSupported();
+        checkIsEuiccSupported(atr);
         checkMinimumVoltageClass();
     }
 
@@ -593,6 +637,9 @@ public class UiccSlot extends Handler {
                 break;
             case EVENT_CARD_ADDED:
                 onIccSwap(true);
+                break;
+            case EVENT_ISD_R_PROBE_DONE:
+                onIsdRProbeDone((AsyncResult) msg.obj);
                 break;
             default:
                 loge("Unknown Event " + msg.what);

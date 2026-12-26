@@ -20,26 +20,34 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyObject;
 import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import android.os.AsyncResult;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Message;
 
 import androidx.test.filters.SmallTest;
 
+import com.android.internal.telephony.CommandException;
 import com.android.internal.telephony.CommandsInterface;
 import com.android.internal.telephony.IccCardConstants;
 import com.android.internal.telephony.TelephonyTest;
 import com.android.internal.telephony.uicc.IccCardStatus.CardState;
+import com.android.internal.telephony.uicc.euicc.EuiccCard;
+import com.android.internal.telephony.uicc.euicc.EuiccPort;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 
 public class UiccSlotTest extends TelephonyTest {
     private UiccSlotTestHandlerThread mTestHandlerThread;
@@ -47,6 +55,10 @@ public class UiccSlotTest extends TelephonyTest {
 
     // Mocked classes
     private IccCardStatus mIccCardStatus;
+
+    private static final String UNDECLARED_EUICC_ATR =
+            "3B9F96801FC78031E073FE211B57AA8660F303000854";
+    private static final String NOT_EUICC_ATR = "3F979580BFFE8110428031A073BE211797";
 
     private static final int UICCCARD_ABSENT = 1;
     private static final int UICCCARD_UPDATE_CARD_STATE_EVENT = 2;
@@ -228,6 +240,69 @@ public class UiccSlotTest extends TelephonyTest {
         // assert on updated values
         assertTrue(mUiccSlot.isActive());
         assertFalse(mUiccSlot.isEuicc());
+    }
+
+    private void insertRemovableCard(CommandsInterface ci, String atr) {
+        mIccCardStatus.mCardState = IccCardStatus.CardState.CARDSTATE_PRESENT;
+        mIccCardStatus.atr = atr;
+        mUiccSlot.update(ci, mIccCardStatus, 0 /* phoneId */, 0 /* slotIndex */);
+    }
+
+    @Test
+    @SmallTest
+    public void testUndeclaredEuiccIsRecreated() {
+        CommandsInterface ci = mock(CommandsInterface.class);
+        ArgumentCaptor<Message> probe = ArgumentCaptor.forClass(Message.class);
+
+        insertRemovableCard(ci, UNDECLARED_EUICC_ATR);
+        assertFalse(mUiccSlot.isEuicc());
+        verify(ci).iccOpenLogicalChannel(eq(EuiccPort.ISD_R_AID), eq(0), probe.capture());
+
+        AsyncResult.forMessage(probe.getValue(), new int[]{2, 0x90, 0x00}, null);
+        mUiccSlot.handleMessage(probe.getValue());
+
+        verify(ci).iccCloseLogicalChannel(2, true, null);
+        verify(mUiccController).recreateUiccCard(0);
+
+        // The next card status must create an EuiccCard without another probe
+        mUiccSlot.onRadioStateUnavailable(0);
+        insertRemovableCard(ci, UNDECLARED_EUICC_ATR);
+        assertTrue(mUiccSlot.isEuicc());
+        assertTrue(mUiccSlot.getUiccCard() instanceof EuiccCard);
+
+        // Another card isn't an eUICC
+        mUiccSlot.onRadioStateUnavailable(0);
+        insertRemovableCard(ci, NOT_EUICC_ATR);
+        assertFalse(mUiccSlot.isEuicc());
+    }
+
+    @Test
+    @SmallTest
+    public void testCardWithoutIsdRIsNotEuicc() {
+        CommandsInterface ci = mock(CommandsInterface.class);
+        ArgumentCaptor<Message> probe = ArgumentCaptor.forClass(Message.class);
+
+        insertRemovableCard(ci, NOT_EUICC_ATR);
+        verify(ci).iccOpenLogicalChannel(eq(EuiccPort.ISD_R_AID), eq(0), probe.capture());
+
+        AsyncResult.forMessage(probe.getValue(), null,
+                new CommandException(CommandException.Error.NO_SUCH_ELEMENT));
+        mUiccSlot.handleMessage(probe.getValue());
+
+        verify(ci, never()).iccCloseLogicalChannel(anyInt(), anyBoolean(), any());
+        verify(mUiccController, never()).recreateUiccCard(anyInt());
+        assertFalse(mUiccSlot.isEuicc());
+    }
+
+    @Test
+    @SmallTest
+    public void testDeclaredEuiccIsNotProbed() {
+        CommandsInterface ci = mock(CommandsInterface.class);
+
+        insertRemovableCard(ci, "3F979580BFFE8210428031A073BE211797");
+
+        assertTrue(mUiccSlot.getUiccCard() instanceof EuiccCard);
+        verify(mUiccController, never()).recreateUiccCard(anyInt());
     }
 
     @Test

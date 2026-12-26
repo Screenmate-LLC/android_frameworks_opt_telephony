@@ -1555,6 +1555,22 @@ public class UiccController extends Handler {
         mCis[index].getIccCardStatus(obtainMessage(EVENT_GET_ICC_STATUS_DONE, index));
     }
 
+    /**
+     * Drops the card in the slot of the given phone and creates it again from a new card status.
+     */
+    void recreateUiccCard(int phoneId) {
+        synchronized (mLock) {
+            UiccSlot slot = getUiccSlotForPhone(phoneId);
+            if (slot == null) {
+                return;
+            }
+            logWithLocalLog("recreateUiccCard: phoneId=" + phoneId);
+            slot.onRadioStateUnavailable(phoneId);
+            mIccChangedRegistrants.notifyRegistrants(new AsyncResult(null, phoneId, null));
+            mCis[phoneId].getIccCardStatus(obtainMessage(EVENT_GET_ICC_STATUS_DONE, phoneId));
+        }
+    }
+
     // for HAL 1.2-1.3 we register for EID ready, set mCardStrings and mDefaultEuiccCardId here.
     // Note that if there are multiple eUICCs on HAL 1.2-1.3, the default eUICC is the one whose EID
     // is first loaded

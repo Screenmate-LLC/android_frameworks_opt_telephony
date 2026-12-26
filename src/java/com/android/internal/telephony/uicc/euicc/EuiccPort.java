@@ -68,7 +68,7 @@ public class EuiccPort extends UiccPort {
     private static final String LOG_TAG = "EuiccPort";
     private static final boolean DBG = true;
 
-    private static final String ISD_R_AID = "A0000005591010FFFFFFFF8900000100";
+    public static final String ISD_R_AID = "A0000005591010FFFFFFFF8900000100";
     private static final int ICCID_LENGTH = 20;
 
     // APDU status for SIM refresh
